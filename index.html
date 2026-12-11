@@ -407,7 +407,7 @@ dl.detail dd{margin:2px 0 0;font-size:14px;font-weight:600}
             <div><label class="flabel" for="fPendidikan">Pendidikan</label><select class="fselect" id="fPendidikan"><option value="">Semua</option></select></div>
           </div>
           <p class="result-note" id="pegawaiCount"></p>
-          <p class="admin-note" data-admin-only hidden>Sebagai Admin, Anda dapat menambah, mengubah, menghapus, dan mengimpor data pegawai; perubahan tersimpan di database dan terlihat oleh semua pengunjung. Isi unduhan XLSX, CSV, dan PDF mengikuti filter yang sedang aktif (pencarian, Bidang / UPT, Status, Golongan, Eselon, dan Pendidikan) — semua baris hasil filter, bukan hanya halaman yang terlihat. Tanpa filter, seluruh data pegawai yang terunduh. PDF berisi kolom utama dalam tabel bergaris kotak, siap dicetak.</p>
+          <p class="admin-note" data-admin-only hidden>Sebagai Admin, Anda dapat menambah, mengubah, menghapus, dan mengimpor data pegawai; perubahan tersimpan di database dan terlihat oleh semua pengunjung. Isi unduhan XLSX, CSV, dan PDF mengikuti filter yang sedang aktif (pencarian, Bidang / UPT, Status, Golongan, Eselon, dan Pendidikan) — semua baris hasil filter, bukan hanya halaman yang terlihat. Tanpa filter, seluruh data pegawai yang terunduh. Hasil unduhan dikelompokkan per Bidang / UPT dengan nomor urut mulai dari 1 pada setiap Bidang / UPT; XLSX diawali judul resmi, dan PDF berisi kolom utama dalam tabel bergaris kotak dengan logo dinas di kopnya, siap dicetak.</p>
         </section>
 
         <div class="pager" data-pager="pegawai">
@@ -472,7 +472,7 @@ dl.detail dd{margin:2px 0 0;font-size:14px;font-weight:600}
             <p class="bup-count" id="bupCount"></p>
           </div>
           <p class="dasar">Dasar: PP No. 17 Tahun 2020 — BUP 58 tahun (pejabat administrasi, fungsional ahli pertama/muda, keterampilan), 60 tahun (pejabat pimpinan tinggi, fungsional ahli madya), 65 tahun (fungsional ahli utama). TMT pensiun dihitung tanggal 1 bulan berikutnya setelah mencapai BUP.<span id="pppkDasar" hidden> Baris PPPK adalah proyeksi usia, bukan BUP PNS; masa perjanjian kerja mengikuti SK pengangkatan masing-masing.</span></p>
-          <p class="admin-note" data-admin-only hidden>Isi unduhan XLSX, CSV, dan PDF mengikuti filter yang sedang aktif (tahun BUP, Bidang / UPT, pencarian, rentang, dan tanggal acuan) — semua baris hasil filter, bukan hanya halaman yang terlihat. Tanpa filter, seluruh daftar BUP yang tampil yang terunduh. PDF berisi tabel bergaris kotak, siap dicetak.</p>
+          <p class="admin-note" data-admin-only hidden>Isi unduhan XLSX, CSV, dan PDF mengikuti filter yang sedang aktif (tahun BUP, Bidang / UPT, pencarian, rentang, dan tanggal acuan) — semua baris hasil filter, bukan hanya halaman yang terlihat. Tanpa filter, seluruh daftar BUP yang tampil yang terunduh. Hasil unduhan dikelompokkan per Bidang / UPT dengan nomor urut mulai dari 1 pada setiap Bidang / UPT; XLSX diawali judul resmi, dan PDF berisi tabel bergaris kotak dengan logo dinas di kopnya, siap dicetak.</p>
         </section>
 
         <h2 class="font-display year-heading" id="bupYearHeading" hidden></h2>
@@ -1818,32 +1818,55 @@ $("importSubmit").addEventListener("click", async function(){
 
 /* Unduh XLSX, CSV, dan PDF (khusus admin). Isinya mengikuti
    filter yang sedang aktif pada tab yang dibuka — semua baris hasil
-   filter, bukan hanya halaman yang terlihat. */
-function pegawaiRows(list){
-  var ref = new Date();
-  var rows = [["No Urut","Nama","NIP","Tempat Lahir","Tanggal Lahir","Pangkat / Golongan","TMT Golongan","Eselon","Jabatan","Bidang / UPT","TMT Jabatan","Tingkat Pendidikan","Jurusan","Nama Sekolah","Tahun Lulus","Status","Usia","BUP (tahun)","TMT Pensiun"]];
-  list.forEach(function(p){
-    rows.push([p.noUrut, p.nama || "", p.nip || "", p.tempatLahir || "",
-      p.tanggalLahir ? fmtTglFleksibel(p.tanggalLahir) : "", p.pangkatGol || "",
-      p.tmtGol ? fmtTglFleksibel(p.tmtGol) : "", (p.eselon && p.eselon !== "-") ? p.eselon : "",
-      p.jabatan || "", bidangLabel(p), p.tmtJabatan ? fmtTglFleksibel(p.tmtJabatan) : "",
-      p.tingkatPendidikan || "", p.jurusan || "", p.namaSekolah || "", p.tahunLulus || "",
-      p.status || "", usia(p, ref) || "-",
-      isPPPK(p) ? "-" : hitungBUP(p).bup,
-      isPPPK(p) ? "PPPK" : fmtTgl(tmtPensiun(p))]);
+   filter, bukan hanya halaman yang terlihat. Baris dikelompokkan
+   per Bidang / UPT (kolom unit) mengikuti urutan unit di aplikasi,
+   dan nomor urut yang ditampilkan mulai lagi dari 1 pada setiap
+   Bidang / UPT. Ini hanya nomor tampil hasil unduhan; no_urut di
+   database tidak diubah. */
+function groupByUnit(items, unitOf){
+  var map = {}, keys = [];
+  items.forEach(function(it){
+    var k = (unitOf(it) || "").trim();
+    if (!map[k]){ map[k] = []; keys.push(k); }
+    map[k].push(it);
   });
-  return rows;
+  return sortUnits(keys).map(function(k){
+    return { label: k || "Bidang / UPT tidak tercatat", items: map[k] };
+  });
 }
-function bupRows(){
-  var f = filteredBupRows(), ref = f.ref;
-  var rows = [["No","Nama","NIP","Pangkat / Golongan","Jabatan","Bidang / UPT","Tanggal Lahir","Usia","BUP (tahun)","Kategori BUP","TMT Pensiun","Sisa Waktu"]];
-  f.rows.forEach(function(x, i){
-    var p = x.p, b = hitungBUP(p);
-    rows.push([i + 1, p.nama || "", p.nip || "", p.pangkatGol || "", p.jabatan || "",
-      bidangLabel(p), p.tanggalLahir ? fmtTglFleksibel(p.tanggalLahir) : "",
-      usia(p, ref) || "-", b.bup, b.kategori, fmtTgl(x.tmt), sisa(x.tmt, ref).label]);
+function pegawaiExport(list){
+  var ref = new Date();
+  var groups = groupByUnit(list, function(p){ return p.unit; }).map(function(g){
+    return { label: g.label, rows: g.items.map(function(p, i){
+      return [i + 1, p.nama || "", p.nip || "", p.tempatLahir || "",
+        p.tanggalLahir ? fmtTglFleksibel(p.tanggalLahir) : "", p.pangkatGol || "",
+        p.tmtGol ? fmtTglFleksibel(p.tmtGol) : "", (p.eselon && p.eselon !== "-") ? p.eselon : "",
+        p.jabatan || "", bidangLabel(p), p.tmtJabatan ? fmtTglFleksibel(p.tmtJabatan) : "",
+        p.tingkatPendidikan || "", p.jurusan || "", p.namaSekolah || "", p.tahunLulus || "",
+        p.status || "", usia(p, ref) || "-",
+        isPPPK(p) ? "-" : hitungBUP(p).bup,
+        isPPPK(p) ? "PPPK" : fmtTgl(tmtPensiun(p))];
+    }) };
   });
-  return rows;
+  return {
+    header: ["No Urut","Nama","NIP","Tempat Lahir","Tanggal Lahir","Pangkat / Golongan","TMT Golongan","Eselon","Jabatan","Bidang / UPT","TMT Jabatan","Tingkat Pendidikan","Jurusan","Nama Sekolah","Tahun Lulus","Status","Usia","BUP (tahun)","TMT Pensiun"],
+    groups: groups, total: list.length
+  };
+}
+function bupExport(){
+  var f = filteredBupRows(), ref = f.ref;
+  var groups = groupByUnit(f.rows, function(x){ return x.p.unit; }).map(function(g){
+    return { label: g.label, rows: g.items.map(function(x, i){
+      var p = x.p, b = hitungBUP(p);
+      return [i + 1, p.nama || "", p.nip || "", p.pangkatGol || "", p.jabatan || "",
+        bidangLabel(p), p.tanggalLahir ? fmtTglFleksibel(p.tanggalLahir) : "",
+        usia(p, ref) || "-", b.bup, b.kategori, fmtTgl(x.tmt), sisa(x.tmt, ref).label];
+    }) };
+  });
+  return {
+    header: ["No","Nama","NIP","Pangkat / Golongan","Jabatan","Bidang / UPT","Tanggal Lahir","Usia","BUP (tahun)","Kategori BUP","TMT Pensiun","Sisa Waktu"],
+    groups: groups, total: f.rows.length
+  };
 }
 /* Unduhan XLSX, CSV, dan PDF (khusus admin): berkas dibuat langsung di halaman
    tanpa pustaka luar. Tautan unduh disiapkan lebih dulu (href blob
@@ -1871,21 +1894,36 @@ function refreshDownloads(kind){
   if (!isAdmin || !dataLoaded) return;
   var today = toISO(new Date());
   if (!kind || kind === "pegawai"){
-    var rowsP = pegawaiRows(filteredPegawai());
-    setDownloadLink("pegawai-xlsx", makeXlsxBlob(rowsP, "Data Pegawai"), "data-pegawai-asn-" + today + ".xlsx");
-    setDownloadLink("pegawai-csv", makeCsvBlob(rowsP), "data-pegawai-asn-" + today + ".csv");
-    setDownloadLink("pegawai-pdf", makePegawaiPdfBlob(rowsP), "data-pegawai-asn-" + today + ".pdf");
+    var expP = pegawaiExport(filteredPegawai());
+    setDownloadLink("pegawai-xlsx", makeXlsxBlob(expP, "Data Pegawai", {
+      title: "DATA PEGAWAI DISPERINDAG ESDM KABUPATEN GARUT",
+      meta: "Diunduh pada " + fmtTgl(new Date()) + "  -  Jumlah data: " + expP.total + " pegawai",
+      filterNote: pegawaiFilterSummary() || "Filter: Tanpa filter (seluruh data pegawai)",
+      emptyText: "Tidak ada pegawai yang cocok dengan filter."
+    }), "data-pegawai-asn-" + today + ".xlsx");
+    setDownloadLink("pegawai-csv", makeCsvBlob(expP), "data-pegawai-asn-" + today + ".csv");
+    setDownloadLink("pegawai-pdf", makePegawaiPdfBlob(expP), "data-pegawai-asn-" + today + ".pdf");
   }
   if (!kind || kind === "bup"){
-    var rowsB = bupRows(), tahun = $("fTahunBup").value;
+    var expB = bupExport(), tahun = $("fTahunBup").value;
     var base = "proyeksi-bup" + (tahun ? "-" + tahun : "") + "-" + today;
-    setDownloadLink("bup-xlsx", makeXlsxBlob(rowsB, "Proyeksi BUP"), base + ".xlsx");
-    setDownloadLink("bup-csv", makeCsvBlob(rowsB), base + ".csv");
-    setDownloadLink("bup-pdf", makeBupPdfBlob(rowsB), base + ".pdf");
+    setDownloadLink("bup-xlsx", makeXlsxBlob(expB, "Proyeksi BUP", {
+      title: "PROYEKSI BUP ASN DISPERINDAG ESDM KABUPATEN GARUT",
+      meta: "Diunduh pada " + fmtTgl(new Date()) + "  -  Jumlah data: " + expB.total + " pegawai",
+      filterNote: bupFilterSummary(),
+      emptyText: "Tidak ada pegawai pada daftar BUP dengan filter ini."
+    }), base + ".xlsx");
+    setDownloadLink("bup-csv", makeCsvBlob(expB), base + ".csv");
+    setDownloadLink("bup-pdf", makeBupPdfBlob(expB), base + ".pdf");
   }
 }
-function makeCsvBlob(rows){
-  var nipIdx = rows.length ? rows[0].indexOf("NIP") : -1;
+/* CSV tanpa baris judul dan subjudul kelompok agar mudah dibaca
+   mesin, tetapi urutan baris tetap dikelompokkan per Bidang / UPT
+   dengan nomor urut mulai dari 1 pada setiap kelompok. */
+function makeCsvBlob(exp){
+  var rows = [exp.header];
+  exp.groups.forEach(function(g){ g.rows.forEach(function(r){ rows.push(r); }); });
+  var nipIdx = exp.header.indexOf("NIP");
   var lines = rows.map(function(r){
     return r.map(function(v, i){
       var s = String(v == null ? "" : v);
@@ -1910,60 +1948,109 @@ function colName(n){
   while (n > 0){ var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
   return s;
 }
-function makeXlsxBlob(rows, sheetName){
-  var cols = rows.length ? rows[0].length : 0;
+/* Berkas XLSX diawali judul resmi yang digabung (merge) selebar
+   tabel, keterangan tanggal unduh, jumlah data, dan filter, lalu
+   baris header kolom. Setiap Bidang / UPT diawali baris subjudul
+   selebar tabel dan pegawainya dinomori mulai dari 1. */
+function makeXlsxBlob(exp, sheetName, doc){
+  var cols = exp.header.length;
   var widths = [];
   for (var c = 0; c < cols; c++){
-    var w = String(rows[0][c] == null ? "" : rows[0][c]).length;
-    for (var r = 1; r < rows.length; r++){
-      var len = String(rows[r][c] == null ? "" : rows[r][c]).length;
-      if (len > w) w = len;
-    }
+    var w = String(exp.header[c] == null ? "" : exp.header[c]).length;
+    exp.groups.forEach(function(g){
+      g.rows.forEach(function(row){
+        var len = String(row[c] == null ? "" : row[c]).length;
+        if (len > w) w = len;
+      });
+    });
     widths.push(Math.max(10, Math.min(44, w + 2)));
   }
-  var lastRef = colName(Math.max(cols - 1, 0)) + Math.max(rows.length, 1);
+  /* Susun baris lembar: judul, keterangan, filter, jeda, header,
+     lalu subjudul kelompok dan baris data tiap Bidang / UPT. */
+  var HEAD_ROW = 5;
+  var sheetRows = [
+    { kind: "title", text: doc.title, ht: 24 },
+    { kind: "meta", text: doc.meta, ht: 16 },
+    { kind: "meta", text: doc.filterNote, ht: 16 },
+    { kind: "spacer", ht: 7 },
+    { kind: "header", cells: exp.header, ht: 30 }
+  ];
+  if (!exp.groups.length) sheetRows.push({ kind: "empty", text: doc.emptyText, ht: 18 });
+  exp.groups.forEach(function(g){
+    sheetRows.push({ kind: "group", text: g.label + "  —  " + g.rows.length + " pegawai", ht: 19 });
+    g.rows.forEach(function(r){ sheetRows.push({ kind: "data", cells: r }); });
+  });
+  var lastCol = colName(Math.max(cols - 1, 0));
+  var lastRef = lastCol + sheetRows.length;
+  var merges = [];
   var sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
     + '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
     + '<dimension ref="A1:' + lastRef + '"/>'
     + '<sheetViews><sheetView workbookViewId="0">'
-    + '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
-    + '<selection pane="bottomLeft" activeCell="A2" sqref="A2"/>'
+    + '<pane ySplit="' + HEAD_ROW + '" topLeftCell="A' + (HEAD_ROW + 1) + '" activePane="bottomLeft" state="frozen"/>'
+    + '<selection pane="bottomLeft" activeCell="A' + (HEAD_ROW + 1) + '" sqref="A' + (HEAD_ROW + 1) + '"/>'
     + '</sheetView></sheetViews>'
     + '<sheetFormatPr defaultRowHeight="15"/><cols>'
     + widths.map(function(w, i){ return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join("")
     + '</cols><sheetData>';
-  rows.forEach(function(row, ri){
-    /* Tinggi baris mengikuti perkiraan jumlah baris teks terbungkus
-       (wrap), supaya isi sel panjang tidak terpotong saat dicetak. */
-    var lines = 1;
-    for (var ci2 = 0; ci2 < cols; ci2++){
-      var len2 = String(row[ci2] == null ? "" : row[ci2]).length;
-      var est = Math.ceil(len2 / Math.max(widths[ci2] - 1, 4));
-      if (est > lines) lines = est;
+  /* Gaya sel (lihat styles di bawah): 0 data, 1 header, 2 judul,
+     3 keterangan, 4 subjudul kelompok, 5 data rata tengah (nomor). */
+  var kindStyle = { title: 2, meta: 3, spacer: 3, header: 1, group: 4, empty: 3 };
+  sheetRows.forEach(function(sr, ri){
+    var rn = ri + 1, ht = sr.ht;
+    if (sr.kind === "data"){
+      /* Tinggi baris mengikuti perkiraan jumlah baris teks terbungkus
+         (wrap), supaya isi sel panjang tidak terpotong saat dicetak. */
+      var lines = 1;
+      for (var ci2 = 0; ci2 < cols; ci2++){
+        var len2 = String(sr.cells[ci2] == null ? "" : sr.cells[ci2]).length;
+        var est = Math.ceil(len2 / Math.max(widths[ci2] - 1, 4));
+        if (est > lines) lines = est;
+      }
+      ht = Math.min(lines, 5) * 15;
     }
-    lines = Math.min(lines, 5);
-    sheet += '<row r="' + (ri + 1) + '"'
-      + (lines > 1 ? ' ht="' + (lines * 15) + '" customHeight="1"' : "") + '>';
-    for (var ci = 0; ci < cols; ci++){
-      var v = row[ci];
-      var ref = colName(ci) + (ri + 1);
-      /* Setiap sel diberi gaya (s) agar garis kotak tampil juga pada
-         sel kosong: s="1" untuk header, s="0" untuk baris data. */
-      var style = ' s="' + (ri === 0 ? "1" : "0") + '"';
-      if (v == null || v === ""){
-        sheet += '<c r="' + ref + '"' + style + '/>';
-      } else if (typeof v === "number" && isFinite(v)){
-        sheet += '<c r="' + ref + '"' + style + '><v>' + v + '</v></c>';
-      } else {
-        sheet += '<c r="' + ref + '" t="inlineStr"' + style
-          + '><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
+    sheet += '<row r="' + rn + '" ht="' + ht + '" customHeight="1">';
+    if (sr.kind === "data" || sr.kind === "header"){
+      for (var ci = 0; ci < cols; ci++){
+        var v = sr.cells[ci];
+        var ref = colName(ci) + rn;
+        /* Setiap sel diberi gaya (s) agar garis kotak tampil juga
+           pada sel kosong. */
+        var style = ' s="' + (sr.kind === "header" ? 1 : (ci === 0 ? 5 : 0)) + '"';
+        if (v == null || v === ""){
+          sheet += '<c r="' + ref + '"' + style + '/>';
+        } else if (typeof v === "number" && isFinite(v)){
+          sheet += '<c r="' + ref + '"' + style + '><v>' + v + '</v></c>';
+        } else {
+          sheet += '<c r="' + ref + '" t="inlineStr"' + style
+            + '><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
+        }
+      }
+    } else {
+      /* Baris selebar tabel: nilai di kolom A, sel lain tetap diberi
+         gaya yang sama agar latar dan garis kotaknya utuh, lalu
+         seluruh baris digabung (merge). */
+      merges.push("A" + rn + ":" + lastCol + rn);
+      var st = ' s="' + kindStyle[sr.kind] + '"';
+      for (var cj = 0; cj < cols; cj++){
+        var ref2 = colName(cj) + rn;
+        if (cj === 0 && sr.text){
+          sheet += '<c r="' + ref2 + '" t="inlineStr"' + st
+            + '><is><t xml:space="preserve">' + xmlEsc(sr.text) + '</t></is></c>';
+        } else {
+          sheet += '<c r="' + ref2 + '"' + st + '/>';
+        }
       }
     }
     sheet += '</row>';
   });
   sheet += '</sheetData>'
-    + (rows.length > 1 ? '<autoFilter ref="A1:' + lastRef + '"/>' : "")
+    + (merges.length
+      ? '<mergeCells count="' + merges.length + '">'
+        + merges.map(function(m){ return '<mergeCell ref="' + m + '"/>'; }).join("")
+        + '</mergeCells>'
+      : "")
     /* Pengaturan cetak: A4 landscape, muat selebar halaman, baris
        header berulang (lihat Print_Titles di workbook), nomor halaman. */
     + '<printOptions horizontalCentered="1"/>'
@@ -1973,12 +2060,16 @@ function makeXlsxBlob(rows, sheetName){
     + '</worksheet>';
   var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-    + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
-    + '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'
-    + '<fills count="3"><fill><patternFill patternType="none"/></fill>'
+    + '<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font>'
+    + '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
+    + '<font><b/><sz val="14"/><color rgb="FF1B1464"/><name val="Calibri"/></font>'
+    + '<font><i/><sz val="10"/><color rgb="FF555B7A"/><name val="Calibri"/></font>'
+    + '<font><b/><sz val="11"/><color rgb="FF1B1464"/><name val="Calibri"/></font></fonts>'
+    + '<fills count="4"><fill><patternFill patternType="none"/></fill>'
     + '<fill><patternFill patternType="gray125"/></fill>'
-    + '<fill><patternFill patternType="solid"><fgColor rgb="FF1B1464"/><bgColor rgb="FF1B1464"/></patternFill></fill></fills>'
-    /* Garis kotak (border tipis) pada semua sel, header dan data. */
+    + '<fill><patternFill patternType="solid"><fgColor rgb="FF1B1464"/><bgColor rgb="FF1B1464"/></patternFill></fill>'
+    + '<fill><patternFill patternType="solid"><fgColor rgb="FFDCE6F5"/><bgColor rgb="FFDCE6F5"/></patternFill></fill></fills>'
+    /* Garis kotak (border tipis) pada header, subjudul, dan data. */
     + '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'
     + '<border>'
     + '<left style="thin"><color rgb="FFB4B8CC"/></left>'
@@ -1987,10 +2078,18 @@ function makeXlsxBlob(rows, sheetName){
     + '<bottom style="thin"><color rgb="FFB4B8CC"/></bottom>'
     + '<diagonal/></border></borders>'
     + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    + '<cellXfs count="2">'
+    + '<cellXfs count="6">'
     + '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">'
     + '<alignment vertical="center" wrapText="1"/></xf>'
     + '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'
+    + '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+    + '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">'
+    + '<alignment horizontal="center" vertical="center"/></xf>'
+    + '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">'
+    + '<alignment horizontal="center" vertical="center"/></xf>'
+    + '<xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'
+    + '<alignment horizontal="left" vertical="center"/></xf>'
+    + '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">'
     + '<alignment horizontal="center" vertical="center" wrapText="1"/></xf></cellXfs>'
     + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
     + '</styleSheet>';
@@ -1999,7 +2098,7 @@ function makeXlsxBlob(rows, sheetName){
     + 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
     + '<sheets><sheet name="' + xmlEsc(sheetName) + '" sheetId="1" r:id="rId1"/></sheets>'
     + '<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'
-    + "'" + xmlEsc(sheetName) + "'!$1:$1</definedName></definedNames></workbook>";
+    + "'" + xmlEsc(sheetName) + "'!$" + HEAD_ROW + ":$" + HEAD_ROW + "</definedName></definedNames></workbook>";
   var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
     + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -2121,35 +2220,42 @@ function bupFilterSummary(){
   parts.push("Tanggal acuan: " + fmtTgl(refDate()));
   return "Filter: " + parts.join("  |  ");
 }
-function pickCols(rows, idx){
-  return rows.slice(1).map(function(r){
-    return idx.map(function(i){
-      var v = r[i];
-      return v == null || v === "" ? "-" : String(v);
+/* Baris PDF berupa daftar item: subjudul kelompok Bidang / UPT
+   dan baris data, dengan nomor urut mulai dari 1 tiap kelompok. */
+function pickCols(exp, idx){
+  var items = [];
+  exp.groups.forEach(function(g){
+    items.push({ group: g.label + "  -  " + g.rows.length + " pegawai" });
+    g.rows.forEach(function(r, i){
+      items.push({ alt: i % 2 === 1, cells: idx.map(function(ci){
+        var v = r[ci];
+        return v == null || v === "" ? "-" : String(v);
+      }) });
     });
   });
+  return items;
 }
-function makePegawaiPdfBlob(rows){
+function makePegawaiPdfBlob(exp){
   return makePdfBlob({
     title: "DATA PEGAWAI ASN",
-    meta: "Dicetak pada " + fmtTgl(new Date()) + "  -  Jumlah data: " + (rows.length - 1) + " pegawai",
+    meta: "Dicetak pada " + fmtTgl(new Date()) + "  -  Jumlah data: " + exp.total + " pegawai",
     filterNote: pegawaiFilterSummary(),
     headers: ["No Urut", "Nama", "NIP", "Tanggal Lahir", "Pangkat / Golongan",
       "Jabatan", "Bidang / UPT", "Pendidikan", "Status", "Usia", "TMT Pensiun"],
-    rows: pickCols(rows, [0, 1, 2, 4, 5, 8, 9, 11, 15, 16, 18]),
+    items: pickCols(exp, [0, 1, 2, 4, 5, 8, 9, 11, 15, 16, 18]),
     widths: [26, 110, 80, 62, 58, 140, 102, 48, 50, 48, 62],
     aligns: ["c", "l", "l", "c", "l", "l", "l", "c", "c", "c", "c"],
     emptyText: "Tidak ada pegawai yang cocok dengan filter."
   });
 }
-function makeBupPdfBlob(rows){
+function makeBupPdfBlob(exp){
   return makePdfBlob({
     title: "PROYEKSI BUP / PENSIUN",
-    meta: "Dicetak pada " + fmtTgl(new Date()) + "  -  Jumlah data: " + (rows.length - 1) + " pegawai",
+    meta: "Dicetak pada " + fmtTgl(new Date()) + "  -  Jumlah data: " + exp.total + " pegawai",
     filterNote: bupFilterSummary(),
     headers: ["No", "Nama", "NIP", "Pangkat / Golongan", "Jabatan",
       "Bidang / UPT", "Tanggal Lahir", "Usia", "BUP (tahun)", "TMT Pensiun", "Sisa Waktu"],
-    rows: pickCols(rows, [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11]),
+    items: pickCols(exp, [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11]),
     widths: [26, 110, 82, 58, 134, 100, 62, 50, 38, 62, 64],
     aligns: ["c", "l", "l", "l", "l", "l", "c", "c", "c", "c", "c"],
     emptyText: "Tidak ada pegawai pada daftar BUP dengan filter ini."
@@ -2209,12 +2315,169 @@ function wrapPdfText(s, maxW, size, bold){
   if (cur) lines.push(cur);
   return lines.length ? lines : ["-"];
 }
+/* Logo INDAG ESDM Kabupaten Garut unggahan Papih (salinannya ada
+   di data:image/png;base64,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), ditanam sebagai JPEG 225x225
+   agar kop PDF selalu memuat logo itu tanpa bergantung pada
+   pemuatan berkas terpisah. Pada ukuran tampil 64pt ketajamannya
+   sekitar 253 dpi, jadi tidak pecah. */
+var LOGO_PDF_B64 =
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8Q" +
+  "EBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ" +
+  "EBAQEBAQEBD/wAARCADhAOEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUF" +
+  "BAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVW" +
+  "V1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi" +
+  "4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAEC" +
+  "AxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVm" +
+  "Z2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq" +
+  "8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD9U6KKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKK" +
+  "KACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACi" +
+  "iigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigA" +
+  "ooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAoooo" +
+  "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" +
+  "6DIjmdpNke6EbmJUMrPtByFYgAcCpceMtWm8BW2rWocasuoWmmXaJbhH843SQy7Ypiu3cGLoHxwyE12VvpOl2kMNva6bawxWzmWG" +
+  "OOFVWNyCCygDAOGbkep9akNjZNv3WkJ82VZ3zGPmkXbtc+rDYuD1G0egqOSffpb/AIIzibfxZr//AAgnizXpfludHW9+xm4hRJgY" +
+  "YA376NWKg+YHxjG5NjY+bJ6SLUrq48T6loaSqkMGmWlzGyoCyvLJcKTnoRiJcDHY+taa2lqpmZbaIG5OZiEGZTtC5b+98oA57ACo" +
+  "7LS9M0wONN061tBJt3iCFY92BgZwOcDgVUYSVrsLmR4QudYuTqv9raoLz7NfPaw/uFj2qmOTt6k7v0roaZHDDDv8qJE8xi77VA3M" +
+  "epPqfen1cVZWEwoooqgCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAC" +
+  "iiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiig" +
+  "AooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooo" +
+  "oAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKK" +
+  "KKACiiigAooooAKKKKACiiigD//Z";
+var logoPdfBytes = null;
+function logoPdf(){
+  if (!logoPdfBytes){
+    var bin = atob(LOGO_PDF_B64);
+    logoPdfBytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) logoPdfBytes[i] = bin.charCodeAt(i);
+  }
+  return logoPdfBytes;
+}
 function makePdfBlob(opts){
   var PW = 841.89, PH = 595.28, M = 28; /* A4 landscape, margin 28pt */
   var FS = 7, LEAD = 8.4, PAD = 2.6, PADX = 3;
   var NAVY = "0.106 0.078 0.392", CYAN = "0.055 0.624 0.769",
       INK = "0.078 0.071 0.2", GRAY = "0.333 0.345 0.478",
-      BORDER = "0.62 0.64 0.74", ALT = "0.949 0.957 0.984", WHITE = "1 1 1";
+      BORDER = "0.62 0.64 0.74", ALT = "0.949 0.957 0.984", WHITE = "1 1 1",
+      GROUP_FILL = "0.863 0.902 0.961";
   var tableW = opts.widths.reduce(function(a, b){ return a + b; }, 0);
   var colX = [], x0 = (PW - tableW) / 2, acc = x0;
   opts.widths.forEach(function(w){ colX.push(acc); acc += w; });
@@ -2222,17 +2485,24 @@ function makePdfBlob(opts){
     return wrapPdfText(h, opts.widths[i] - PADX * 2, FS, true);
   });
   var headerH = Math.max.apply(null, headerLines.map(function(l){ return l.length; })) * LEAD + PAD * 2;
-  var rowLines = opts.rows.map(function(r){
-    return r.map(function(v, i){ return wrapPdfText(v, opts.widths[i] - PADX * 2, FS, false); });
+  var itemLines = opts.items.map(function(it){
+    return it.group ? null : it.cells.map(function(v, i){
+      return wrapPdfText(v, opts.widths[i] - PADX * 2, FS, false);
+    });
   });
-  var rowH = rowLines.map(function(cells){
-    return Math.max.apply(null, cells.map(function(l){ return l.length; })) * LEAD + PAD * 2;
+  var itemH = opts.items.map(function(it, i){
+    if (it.group) return 16;
+    return Math.max.apply(null, itemLines[i].map(function(l){ return l.length; })) * LEAD + PAD * 2;
   });
   var firstTop = opts.filterNote ? 136 : 124, nextTop = 56, bottom = PH - 30;
-  /* Bagi baris ke halaman; header tabel diulang di tiap halaman. */
+  /* Bagi item ke halaman; header tabel diulang di tiap halaman.
+     Subjudul kelompok tidak ditinggal sendirian di kaki halaman:
+     ia ikut pindah bila baris pertamanya tidak muat bersamanya. */
   var pages = [], cur = [], cap = bottom - firstTop - headerH, used = 0;
-  rowH.forEach(function(h, i){
-    if (cur.length && used + h > cap){
+  itemH.forEach(function(h, i){
+    var need = h;
+    if (opts.items[i].group && i + 1 < itemH.length) need += itemH[i + 1];
+    if (cur.length && used + need > cap){
       pages.push(cur); cur = []; used = 0; cap = bottom - nextTop - headerH;
     }
     cur.push(i); used += h;
@@ -2258,9 +2528,11 @@ function makePdfBlob(opts){
       textOp(ops, tx, startY + li * LEAD, line, FS, bold, color);
     });
   }
-  var contents = pages.map(function(pageRows, pi){
+  var contents = pages.map(function(pageItems, pi){
     var ops = [], ty;
     if (pi === 0){
+      /* Logo di kiri kop, proporsional 64x64pt di atas garis kop. */
+      ops.push("q 64 0 0 64 " + (M - 4) + " " + n2(PH - 76) + " cm /Im1 Do Q");
       centerOp(ops, 40, "PEMERINTAH KABUPATEN GARUT", 9, true, NAVY);
       centerOp(ops, 56, "DINAS PERINDUSTRIAN PERDAGANGAN ENERGI DAN SUMBER DAYA MINERAL", 11.5, true, NAVY);
       centerOp(ops, 70, "Subbagian Umum dan Kepegawaian", 9, false, GRAY);
@@ -2281,54 +2553,76 @@ function makePdfBlob(opts){
       cellOp(ops, colX[i], ty, opts.widths[i], headerH, headerLines[i], true, WHITE, NAVY, "c");
     });
     ty += headerH;
-    if (!pageRows.length){
+    if (!pageItems.length){
       cellOp(ops, x0, ty, tableW, 22, [pdfClean(opts.emptyText)], false, GRAY, WHITE, "c");
     }
-    pageRows.forEach(function(ri, k){
-      var fill = k % 2 ? ALT : WHITE;
-      rowLines[ri].forEach(function(lines, i){
-        cellOp(ops, colX[i], ty, opts.widths[i], rowH[ri], lines, false, INK, fill, opts.aligns[i]);
-      });
-      ty += rowH[ri];
+    pageItems.forEach(function(ii){
+      var it = opts.items[ii];
+      if (it.group){
+        ops.push(GROUP_FILL + " rg " + BORDER + " RG 0.5 w " + n2(x0) + " "
+          + n2(PH - ty - itemH[ii]) + " " + n2(tableW) + " " + n2(itemH[ii]) + " re B");
+        textOp(ops, x0 + PADX + 1, ty + 11.5, it.group, 8, true, NAVY);
+      } else {
+        var fill = it.alt ? ALT : WHITE;
+        itemLines[ii].forEach(function(lines, i){
+          cellOp(ops, colX[i], ty, opts.widths[i], itemH[ii], lines, false, INK, fill, opts.aligns[i]);
+        });
+      }
+      ty += itemH[ii];
     });
     textOp(ops, M, PH - 16, "DISPERINDAG ESDM Kabupaten Garut", 8, false, GRAY);
     var pg = "Halaman " + (pi + 1) + " dari " + pages.length;
     textOp(ops, PW - M - pdfTextW(pg, 8, false), PH - 16, pg, 8, false, GRAY);
     return ops.join("\n");
   });
-  /* Rakit berkas PDF: katalog, halaman, font standar, isi tiap halaman. */
+  /* Rakit berkas PDF sebagai byte: katalog, halaman, font standar,
+     gambar logo, isi tiap halaman. Offset xref dihitung dalam byte
+     karena aliran gambar logo bersifat biner. */
+  var logo = logoPdf();
   var objects = [];
-  objects.push("<< /Type /Catalog /Pages 2 0 R >>");
-  var pageObjNums = contents.map(function(_, i){ return 5 + i * 2; });
-  objects.push("<< /Type /Pages /Kids ["
+  objects.push(["<< /Type /Catalog /Pages 2 0 R >>"]);
+  var pageObjNums = contents.map(function(_, i){ return 6 + i * 2; });
+  objects.push(["<< /Type /Pages /Kids ["
     + pageObjNums.map(function(n){ return n + " 0 R"; }).join(" ")
-    + "] /Count " + contents.length + " >>");
-  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
-  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+    + "] /Count " + contents.length + " >>"]);
+  objects.push(["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]);
+  objects.push(["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"]);
+  objects.push(["<< /Type /XObject /Subtype /Image /Width 225 /Height 225"
+    + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode"
+    + " /Length " + logo.length + " >>\nstream\n", logo, "\nendstream"]);
   contents.forEach(function(content, i){
-    objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + PW + " " + PH + "]"
-      + " /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + (6 + i * 2) + " 0 R >>");
-    objects.push("<< /Length " + content.length + " >>\nstream\n" + content + "\nendstream");
+    objects.push(["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + PW + " " + PH + "]"
+      + " /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Im1 5 0 R >> >>"
+      + " /Contents " + (7 + i * 2) + " 0 R >>"]);
+    objects.push(["<< /Length " + content.length + " >>\nstream\n" + content + "\nendstream"]);
   });
   var now = new Date();
   function p2(v){ return String(v).padStart(2, "0"); }
-  objects.push("<< /Title (" + pdfEsc(opts.title + " - DISPERINDAG ESDM Kabupaten Garut") + ")"
+  objects.push(["<< /Title (" + pdfEsc(opts.title + " - DISPERINDAG ESDM Kabupaten Garut") + ")"
     + " /Creator (Sistem Informasi Administrasi Kepegawaian dan Proyeksi BUP ASN)"
     + " /CreationDate (D:" + now.getFullYear() + p2(now.getMonth() + 1) + p2(now.getDate())
-    + p2(now.getHours()) + p2(now.getMinutes()) + p2(now.getSeconds()) + ") >>");
-  var out = "%PDF-1.4\n", offsets = [];
-  objects.forEach(function(body, i){
-    offsets.push(out.length);
-    out += (i + 1) + " 0 obj\n" + body + "\nendobj\n";
+    + p2(now.getHours()) + p2(now.getMinutes()) + p2(now.getSeconds()) + ") >>"]);
+  var enc = new TextEncoder(), chunks = [], offsets = [], pos = 0;
+  function pushText(s){ var b = enc.encode(s); chunks.push(b); pos += b.length; }
+  function pushBytes(b){ chunks.push(b); pos += b.length; }
+  pushText("%PDF-1.4\n");
+  objects.forEach(function(parts, i){
+    offsets.push(pos);
+    pushText((i + 1) + " 0 obj\n");
+    parts.forEach(function(part){
+      if (typeof part === "string") pushText(part); else pushBytes(part);
+    });
+    pushText("\nendobj\n");
   });
-  var xrefAt = out.length;
-  out += "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+  var xrefAt = pos;
+  var tail = "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
   offsets.forEach(function(off){
-    out += String(off).padStart(10, "0") + " 00000 n \n";
+    tail += String(off).padStart(10, "0") + " 00000 n \n";
   });
-  out += "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R /Info "
+  tail += "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R /Info "
     + objects.length + " 0 R >>\nstartxref\n" + xrefAt + "\n%%EOF";
-  return new Blob([out], { type: "application/pdf" });
+  pushText(tail);
+  return new Blob(chunks, { type: "application/pdf" });
 }
 restoreSession();
 loadData();
