@@ -651,7 +651,7 @@ function hitungBUP(p){
   if(e&&e!=="-")return{bup:58,kategori:"Pejabat Administrasi"};
   return{bup:58,kategori:"Administrasi / Keterampilan / Pelaksana"};
 }
-function tmtPensiun(p){var l=parseISO(p.tanggalLahir);if(!l)return null;return new Date(l.getFullYear()+hitungBUP(p).bup,l.getMonth()+1,1)}
+function tmtPensiun(p){var l=parseISO(p.tanggalLahir);if(l)return new Date(l.getFullYear()+hitungBUP(p).bup,l.getMonth()+1,1);return p.tmtPensiunPublik?parseISO(p.tmtPensiunPublik):null}
 function usia(p,ref){var l=parseISO(p.tanggalLahir);if(!l)return null;var t=ref.getFullYear()-l.getFullYear(),b=ref.getMonth()-l.getMonth();if(ref.getDate()<l.getDate())b--;if(b<0){t--;b+=12}return t+" thn "+b+" bln"}
 function sisa(tmt,ref){
   if(!tmt)return{hari:0,label:"-",lewat:false};
@@ -1204,6 +1204,7 @@ function mapRow(r){
     nip: r.nip || "",
     tempatLahir: r.tempat_lahir || "",
     tanggalLahir: tanggalKeISO(r.tanggal_lahir) || r.tanggal_lahir || "",
+    tmtPensiunPublik: r.tmt_pensiun || "",
     pangkatGol: r.pangkat_gol || "",
     tmtGol: r.tmt_gol || "",
     eselon: r.eselon || "",
@@ -1222,14 +1223,20 @@ async function loadData(silent){
   if (!silent) showDataStatus("Memuat data pegawai dari database…", false);
   try {
     var rows = [], from = 0;
+    var tabel = (isAdmin && adminToken) ? "pegawai" : "pegawai_publik";
+    var token = (isAdmin && adminToken) ? adminToken : SUPABASE_KEY;
     while (true){
-      var res = await fetch(SUPABASE_URL + "/rest/v1/pegawai?select=*&order=id.asc", {
+      var res = await fetch(SUPABASE_URL + "/rest/v1/" + tabel + "?select=*&order=id.asc", {
         headers: {
           apikey: SUPABASE_KEY,
-          Authorization: "Bearer " + SUPABASE_KEY,
+          Authorization: "Bearer " + token,
           Range: from + "-" + (from + 999)
         }
       });
+      if (!res.ok && tabel === "pegawai_publik" && from === 0){
+        tabel = "pegawai";
+        continue;
+      }
       if (!res.ok) throw new Error("HTTP " + res.status);
       var batch = await res.json();
       rows = rows.concat(batch);
@@ -1256,7 +1263,14 @@ function setAdmin(v, email){
   document.querySelectorAll("[data-admin-only]").forEach(function(el){ el.hidden = !v; });
   document.querySelectorAll("[data-viewer-only]").forEach(function(el){ el.hidden = v; });
   if (v) refreshDownloads(); else clearDownloadLinks();
-  if (dataLoaded) renderPegawai();
+  if (!v && dataLoaded){
+    pegawai.forEach(function(p){
+      var t = tmtPensiun(p);
+      if (t && !p.tmtPensiunPublik) p.tmtPensiunPublik = t.getFullYear() + "-" + String(t.getMonth()+1).padStart(2,"0") + "-01";
+      p.nip = ""; p.tempatLahir = ""; p.tanggalLahir = "";
+    });
+  }
+  if (dataLoaded){ renderPegawai(); loadData(true); }
 }
 function openLogin(){
   $("loginError").hidden = true;
